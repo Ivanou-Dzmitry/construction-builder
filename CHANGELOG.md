@@ -4,6 +4,26 @@ The version is set in `blender_manifest.toml` (the `version` field) and shown at
 
 Версия задаётся в `blender_manifest.toml` (поле `version`) и показывается вверху панели. Любое изменение кода поднимает версию, запись добавляется сюда. Каждая запись написана на английском и на русском.
 
+## 0.29.0
+
+**English**
+
+* **Collapsible panel, Rebuild on top.** Every block of the panel (Slabs, Columns, Walls...) is now a fold: only `Building` and `Export` start open, the rest cost one line each, so you open only what you need. The **Rebuild** button moved from the bottom to the top, right under the version, so there is no more scrolling down for it.
+* **Round columns** (`Column Shape` = Cylinder, `Segments` = 8 by default): the columns can be a prism with a round section instead of a box. 8 sides give an octagon as wide as the box column; a multiple of 4 keeps the width. The sides are smooth-shaded, the top is flat. The rebar rods are placed inside the round section. `Box` is the default, so nothing changes until you choose it.
+* **Rings on the rebar** (`Ring Spacing`, 0.5 m by default, 0 = none): a flat square ring (a stirrup) goes round the rebar every 0.5 m. Make `Rebar Height` 3-6 m and you get a reinforcement cage, as on a real site. The rings stop at the shortest rod. With `Ring Spacing` = 0 the geometry did not change.
+* **Rebar height per column** (`Column Random`, 0 by default): every column gets its own rebar height, `Rebar Height` ± this value (random, depends on Seed): 4 m with 1 m gives cages of 3-5 m. `Height Random` still moves single rods only. With 0 the geometry did not change.
+* **Pipes in the debris** (`Cylinder Share`, 0.2 by default, 0 = boxes only): 20% of the debris is a pile of lying pipes or logs instead of a box: smooth cylinders with 8 sides, in a row (2-4) or a small pyramid (2 + 1 or 3 + 2), along X or Y. The radius is 0.1-0.25 m, the length comes from `Length`. A pile never stands over a hole and stays inside its module; the rule about the formwork props applies to it too. With the share at 0 the debris did not change.
+* The geometry with the new options off is identical to 0.28.0 (bit-for-bit comparison, 45 of 45 objects). The mask and the UV are checked with round columns, a tall rebar and rings (11 configurations, no wrong polygon).
+
+**Русский**
+
+* **Сворачиваемая панель, Rebuild сверху.** Каждый блок панели (Slabs, Columns, Walls...) теперь складывается: открытыми стартуют только `Building` и `Export`, остальные занимают по одной строке, так что открываете только нужное. Кнопка **Rebuild** переехала из низа наверх, прямо под версию, и больше не нужно мотать вниз.
+* **Круглые колонны** (`Column Shape` = Cylinder, `Segments` = 8 по умолчанию): колонны могут быть призмой с круглым сечением вместо бокса. 8 сторон дают восьмиугольник такой же ширины, как бокс-колонна; число, кратное 4, сохраняет ширину. Боковые грани сглажены, верх плоский. Прутья арматуры стоят внутри круглого сечения. По умолчанию `Box`, поэтому пока вы не выберете цилиндр, ничего не меняется.
+* **Кольца на арматуре** (`Ring Spacing`, по умолчанию 0.5 м, 0 = нет): вокруг арматуры через каждые 0.5 м идёт плоское квадратное кольцо (хомут). Сделайте `Rebar Height` 3-6 м и получится арматурный каркас, как на настоящей стройке. Кольца кончаются у самого короткого прута. При `Ring Spacing` = 0 геометрия не изменилась.
+* **Высота арматуры на колонну** (`Column Random`, по умолчанию 0): у каждой колонны своя высота арматуры, `Rebar Height` ± это значение (случайно, зависит от Seed): 4 м при 1 м дают каркасы 3-5 м. `Height Random` по-прежнему двигает только отдельные прутья. При 0 геометрия не изменилась.
+* **Трубы в мусоре** (`Cylinder Share`, по умолчанию 0.2, 0 = только боксы): 20% мусора это горка лежащих труб или брёвен вместо бокса: гладкие цилиндры на 8 сторон, рядом (2-4) или небольшой пирамидой (2 + 1 или 3 + 2), вдоль X или Y. Радиус 0.1-0.25 м, длина из `Length`. Горка не стоит над отверстием и остаётся в своём модуле; правило про стойки опалубки на неё тоже действует. При доле 0 мусор не изменился.
+* Геометрия с выключенными новинками идентична 0.28.0 (побитовое сравнение, 45 из 45 объектов). Маска и UV проверены с круглыми колоннами, высокой арматурой и кольцами (11 конфигураций, неверных полигонов нет).
+
 ## 0.28.0
 
 **English**

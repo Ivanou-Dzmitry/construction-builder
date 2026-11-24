@@ -127,6 +127,23 @@ class CB_Props(bpy.types.PropertyGroup):
         min=0.01,
         unit="LENGTH",
     )
+    column_shape: EnumProperty(
+        name="Column Shape",
+        description="Section of the columns",
+        items=[
+            ("BOX", "Box", "Square (rectangular) columns"),
+            ("CYLINDER", "Cylinder", "Round columns with a few flat sides"),
+        ],
+        default="BOX",
+    )
+    column_segments: IntProperty(
+        name="Segments",
+        description="Number of sides of a round column. 8 is an octagon; a "
+        "multiple of 4 keeps the column as wide as the box column",
+        default=8,
+        min=3,
+        max=64,
+    )
     column_extension: FloatProperty(
         name="Column Top Extension",
         description="How far the columns stick out above the top slab",
@@ -164,11 +181,29 @@ class CB_Props(bpy.types.PropertyGroup):
         min=0.01,
         unit="LENGTH",
     )
+    rebar_column_variation: FloatProperty(
+        name="Column Random",
+        description="Every column gets its own rebar height: Rebar Height plus or "
+        "minus this value (random, depends on Seed). 4 m with 1 m gives 3-5 m, so "
+        "the rebar cages are of different heights. 0 = the same for all columns",
+        default=0.0,
+        min=0.0,
+        unit="LENGTH",
+    )
     rebar_height_variation: FloatProperty(
         name="Height Random",
         description="Every rod gets its own height: Rebar Height plus or minus "
         "this value (random, depends on Seed)",
         default=0.1,
+        min=0.0,
+        unit="LENGTH",
+    )
+    rebar_ring_spacing: FloatProperty(
+        name="Ring Spacing",
+        description="A flat ring (stirrup) goes round the rebar every this many "
+        "metres, so a tall rebar (3-6 m) looks like a reinforcement cage. 0 = no "
+        "rings, only the rods",
+        default=0.5,
         min=0.0,
         unit="LENGTH",
     )
@@ -323,6 +358,16 @@ class CB_Props(bpy.types.PropertyGroup):
         description="Floors with debris, e.g. '1-3, 5' or 'all'. Same numbering "
         "as Wall Floors: 1 is the ground, the highest number is the roof",
         default="all",
+    )
+    debris_cylinders: FloatProperty(
+        name="Cylinder Share",
+        description="Share of the debris that is a pile of lying pipes or logs "
+        "(smooth cylinders with 8 sides, in a row or a small pyramid) instead of a "
+        "box. 0 = boxes only, 1 = only piles",
+        default=0.2,
+        min=0.0,
+        max=1.0,
+        subtype="FACTOR",
     )
     debris_factor: FloatProperty(
         name="Factor",
@@ -1049,6 +1094,39 @@ def _pair(layout, props, label, first, second, first_index=-1, second_index=-1):
     row.prop(props, second, text="", index=second_index)
 
 
+class _Closed:
+    """Stands in for the body of a collapsed section.
+
+    It swallows every layout call (`prop`, `column`, `row`, `label`...), so the draw code
+    below is the same whether a section is open or folded.
+
+    Русский: Заменяет тело свёрнутого блока. Глотает любой вызов layout (`prop`,
+    `column`, `row`, `label`...), поэтому код отрисовки ниже одинаков для открытого
+    и свёрнутого блока.
+    """
+
+    def __getattr__(self, name):
+        return self._swallow
+
+    def _swallow(self, *args, **kwargs):
+        return self
+
+
+def _section(layout, key, label, icon, opened=False):
+    """A collapsible section of the panel; returns the layout of its body.
+
+    A folded section costs one line, so the panel stays short and the Rebuild button at
+    the top is always in reach. Only `opened` sections start unfolded.
+
+    Русский: Сворачиваемый блок панели; возвращает layout его тела. Свёрнутый блок
+    занимает одну строку, поэтому панель короткая, а кнопка Rebuild вверху всегда под
+    рукой. Развёрнутыми стартуют только блоки с `opened`.
+    """
+    header, body = layout.panel(f"cb_{key}", default_closed=not opened)
+    header.label(text=label, icon=icon)
+    return body if body is not None else _Closed()
+
+
 class CB_PT_main(bpy.types.Panel):
     """The ConstructionBuilder panel in the 3D Viewport sidebar (N).
 
@@ -1068,8 +1146,11 @@ class CB_PT_main(bpy.types.Panel):
 
         layout.label(text=f"{_iface('Version')} {VERSION}")
 
-        box = layout.box()
-        box.label(text="Building", icon="MOD_BUILD")
+        row = layout.row()  # on top, so there is no scrolling down to rebuild / вверху, чтобы не мотать вниз ради Rebuild
+        row.scale_y = 1.6
+        row.operator("construction_builder.rebuild", icon="FILE_REFRESH")
+
+        box = _section(layout, "building", "Building", "MOD_BUILD", opened=True)
         _pair(box, props, "Modules (X/Y)", "modules_x", "modules_y")
         box.prop(props, "floors")
         box.prop(props, "shape")
@@ -1097,14 +1178,16 @@ class CB_PT_main(bpy.types.Panel):
             text=f"{_iface('Size')}: {width:g} x {length:g} x {height:g} {_iface('m')}, {count} {_iface('modules')}"
         )
 
-        box = layout.box()
-        box.label(text="Slabs", icon="MESH_PLANE")
+        box = _section(layout, "slabs", "Slabs", "MESH_PLANE")
         box.prop(props, "slab_thickness")
         box.prop(props, "ground_slab")
 
-        box = layout.box()
-        box.label(text="Columns", icon="MESH_CUBE")
+        box = _section(layout, "columns", "Columns", "MESH_CUBE")
         _pair(box, props, "Size (Width/Depth)", "column_width", "column_depth")
+        box.prop(props, "column_shape")
+        sub = box.column()
+        sub.active = props.column_shape == "CYLINDER"
+        sub.prop(props, "column_segments")
         box.prop(props, "column_extension")
         box.prop(props, "column_foot")
         col = box.column(align=True)
@@ -1114,11 +1197,12 @@ class CB_PT_main(bpy.types.Panel):
         sub = box.column(align=True)
         sub.active = props.rebar
         sub.prop(props, "rebar_height")
+        sub.prop(props, "rebar_column_variation")
         sub.prop(props, "rebar_height_variation")
         sub.prop(props, "rebar_size")
+        sub.prop(props, "rebar_ring_spacing")
 
-        box = layout.box()
-        box.label(text="Walls", icon="MOD_WIREFRAME")
+        box = _section(layout, "walls", "Walls", "MOD_WIREFRAME")
         box.prop(props, "walls")
         sub = box.column(align=True)
         sub.active = props.walls
@@ -1131,8 +1215,7 @@ class CB_PT_main(bpy.types.Panel):
         sub.prop(props, "door_chance")
         _pair(sub, props, "Door (Width/Height)", "door_width", "door_height")
 
-        box = layout.box()
-        box.label(text="Elevator Shafts", icon="MOD_SOLIDIFY")
+        box = _section(layout, "elevator_shafts", "Elevator Shafts", "MOD_SOLIDIFY")
         box.prop(props, "shafts")
         sub = box.column(align=True)
         sub.active = props.shafts
@@ -1153,8 +1236,7 @@ class CB_PT_main(bpy.types.Panel):
         sub.prop(props, "shaft_columns")
         sub.prop(props, "shaft_clear_radius")
 
-        box = layout.box()
-        box.label(text="Fire Stairs", icon="SORT_ASC")
+        box = _section(layout, "fire_stairs", "Fire Stairs", "SORT_ASC")
         box.prop(props, "stairs")
         sub = box.column(align=True)
         sub.active = props.stairs
@@ -1162,8 +1244,7 @@ class CB_PT_main(bpy.types.Panel):
         sub.prop(props, "stairs_position")
         sub.prop(props, "stairs_up_to")
 
-        box = layout.box()
-        box.label(text="Formwork Props", icon="GRIP")
+        box = _section(layout, "formwork_props", "Formwork Props", "GRIP")
         box.prop(props, "formwork")
         sub = box.column(align=True)
         sub.active = props.formwork
@@ -1173,8 +1254,7 @@ class CB_PT_main(bpy.types.Panel):
         sub.prop(props, "formwork_overhang")
         sub.prop(props, "formwork_tripods")
 
-        box = layout.box()
-        box.label(text="Railings", icon="MOD_WIREFRAME")
+        box = _section(layout, "railings", "Railings", "MOD_WIREFRAME")
         box.prop(props, "railings")
         sub = box.column(align=True)
         sub.active = props.railings
@@ -1187,8 +1267,7 @@ class CB_PT_main(bpy.types.Panel):
         _pair(sub, props, "Posts (Min/Max)", "railing_posts", "railing_posts", 0, 1)
         sub.prop(props, "railing_tilt")
 
-        box = layout.box()
-        box.label(text="Debris", icon="PARTICLES")
+        box = _section(layout, "debris", "Debris", "PARTICLES")
         box.prop(props, "debris")
         sub = box.column(align=True)
         sub.active = props.debris
@@ -1197,6 +1276,7 @@ class CB_PT_main(bpy.types.Panel):
         if not debris_floors_ok:
             sub.label(text="Debris Floors: use e.g. 1-3, 5 or all", icon="ERROR")
         sub.prop(props, "debris_factor")
+        sub.prop(props, "debris_cylinders")
         for prop, label in (
             ("debris_height", "Height"),
             ("debris_length", "Length"),
@@ -1204,8 +1284,7 @@ class CB_PT_main(bpy.types.Panel):
         ):
             _pair(sub, props, f"{label} (Min/Max)", prop, prop, 0, 1)  # msgid, e.g. "Height (Min/Max)" / msgid, например "Height (Min/Max)"
 
-        box = layout.box()
-        box.label(text="Lamps", icon="LIGHT")
+        box = _section(layout, "lamps", "Lamps", "LIGHT")
         box.prop(props, "lamps")
         sub = box.column(align=True)
         sub.active = props.lamps
@@ -1216,16 +1295,14 @@ class CB_PT_main(bpy.types.Panel):
         sub.prop(props, "lamp_factor")
         _pair(sub, props, "Length (Min/Max)", "lamp_length", "lamp_length", 0, 1)
 
-        box = layout.box()
-        box.label(text="Slab Holes", icon="MESH_PLANE")
+        box = _section(layout, "slab_holes", "Slab Holes", "MESH_PLANE")
         box.prop(props, "slab_holes")
         sub = box.column(align=True)
         sub.active = props.slab_holes
         sub.prop(props, "hole_factor")
         _pair(sub, props, "Size (Min/Max)", "hole_size", "hole_size", 0, 1)
 
-        box = layout.box()
-        box.label(text="UV", icon="UV")
+        box = _section(layout, "uv", "UV", "UV")
         box.prop(props, "uv_margin")
         box.prop(props, "uv_split_slabs")
         sub = box.column()
@@ -1242,18 +1319,12 @@ class CB_PT_main(bpy.types.Panel):
         sub.active = props.uv_overlap
         sub.prop(props, "uv_similarity")
 
-        row = layout.row()
-        row.scale_y = 1.6
-        row.operator("construction_builder.rebuild", icon="FILE_REFRESH")
-
-        box = layout.box()
-        box.label(text="Config", icon="PRESET")
+        box = _section(layout, "config", "Config", "PRESET")
         row = box.row(align=True)
         row.operator("construction_builder.save_config", icon="FILE_TICK")
         row.operator("construction_builder.load_config", icon="FILE_FOLDER")
 
-        box = layout.box()
-        box.label(text="Export", icon="EXPORT")
+        box = _section(layout, "export", "Export", "EXPORT", opened=True)
         box.prop(props, "single_mesh")
         box.prop(props, "export_one_material")
         box.prop(props, "export_dir")

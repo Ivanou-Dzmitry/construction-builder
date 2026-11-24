@@ -31,7 +31,7 @@ The version lives in one place: the `version` field of `blender_manifest.toml`. 
 
 ## Where the panel is
 
-3D Viewport → **N** sidebar → **ConstructionBuilder** tab.
+3D Viewport → **N** sidebar → **ConstructionBuilder** tab. The **Rebuild** button is at the top, right under the version. Every block (Building, Slabs, Columns...) is a fold: only `Building` and `Export` start open, open the others when you need them.
 
 ## Language
 
@@ -69,6 +69,8 @@ Paired fields (for example Width/Depth) share one row in the panel.
 | Slab Thickness | Slab thickness, m | 0.3 |
 | Ground Slab | A slab at ground level so the building stands on the ground. Top at Z = 0, it has its edge thickness, no bottom face (it is in the ground) | on |
 | Column Size (Width/Depth) | Column size along X / along Y, m | 0.4 / 0.4 |
+| Column Shape | Section of the columns: Box (square) or Cylinder (round, a prism with a few flat sides) | Box |
+| Segments | Number of sides of a round column (Cylinder only). 8 = an octagon | 8 |
 | Column Top Extension | How far the columns stick out above the top slab, m (like rebar stubs on a real site) | 1 |
 | Foot Depth | How far the columns go below the ground (Z = 0), m, so they do not hang above it. 0 = they start at ground level | 0.5 |
 | Height Variation | Each column rises above the top slab by a further random height from 0 to this value, m, so the tops differ | 0.5 |
@@ -76,7 +78,9 @@ Paired fields (for example Width/Depth) share one row in the panel.
 | Rebar | Add rebar: 9 rods on top of every column | on |
 | Rebar Height | How far the rods stick out above the column, m | 0.8 |
 | Height Random | Every rod has its own height: Rebar Height ± this value, m (random, depends on Seed) | 0.1 |
+| Column Random | Every column gets its own rebar height: `Rebar Height` ± this value, m (random, depends on Seed). 4 with 1 gives 3-5 m. 0 = the same for all columns | 0 |
 | Rebar Size | Side of the square rod section, m | 0.04 |
+| Ring Spacing | A flat ring (stirrup) goes round the rebar every this many metres, m. With `Rebar Height` of 3-6 m it looks like a reinforcement cage. 0 = no rings | 0.5 |
 | Walls | Build interior walls (the outer contour stays an open frame) | on |
 | Wall Floors | Floors with walls: `1-3, 5` or `all`. Floor 1 is between the ground and the first slab | 1-2 |
 | Wall Thickness | Wall thickness on the grid line, m | 0.2 |
@@ -118,6 +122,7 @@ Paired fields (for example Width/Depth) share one row in the panel.
 | Debris | Add debris: boxes (bricks, pallets) on the floors | on |
 | Floors (Debris) | Floors with debris: `1-3, 5` or `all`. Numbered like Wall Floors: 1 is the ground, the last number (floors + 1) is the roof | all |
 | Factor (Debris) | Share of the modules on the chosen floors with a box (random, depends on Seed). 0 = none, 1 = every module | 0.2 |
+| Cylinder Share | Share of the debris that is a pile of lying pipes or logs instead of a box. 0 = boxes only | 0.2 |
 | Height / Length / Width (Min/Max) | Box size ranges, m | 0.5-2 / 1-2 / 0.4-1 |
 | One Material | On export every object gets the single material `CB_Building` with the ID mask, so the FBX and Substance have one texture set. The group materials come back afterwards | on |
 | Single Mesh | Bake the whole building into one mesh `CB_Building` with one material and one UV, which is easier to texture | off |
@@ -174,10 +179,11 @@ Do not rename them: Rebuild finds and updates the old result by these names. Any
 
 * A column stands at every node of the module grid, that is at every corner of every module.
 * A column runs from the ground to the top of the last slab plus `Column Top Extension`.
+* **Shape.** `Column Shape` = Box (default) or Cylinder: a prism with a round section and `Segments` sides (8 by default, smooth sides and a flat top). The section is as wide as the box column (the flats touch `Column Size`). The rebar rods stand inside the round section.
 * Columns simply **cross** the slabs: no boolean operations, the meshes are not merged.
 * A column has no bottom face: its foot goes `Foot Depth` (0.5 m by default) below the ground, deeper than the ground slab, so the column does not hang above the ground.
 * Above the top slab the columns have different heights: `Column Top Extension` plus a random addition from 0 to `Height Variation` (depends on `Seed`).
-* **Rebar.** 9 thin boxes stick out of the top of every column, a 3×3 grid. Every rod has its own height: `Rebar Height` ± `Height Random`. A rod starts a little inside the column and has no bottom face. All rod faces are smooth-shaded (one smoothing group), column faces stay flat. Turn it off with the `Rebar` checkbox. The rods are part of the `CB_Columns` mesh and share its UVs.
+* **Rebar.** 9 thin boxes stick out of the top of every column, a 3×3 grid. Every rod has its own height: `Rebar Height` ± `Height Random`. A rod starts a little inside the column and has no bottom face. **Rings.** With `Ring Spacing` > 0 a flat square ring (a stirrup, 4 cm high) goes round the group every `Ring Spacing` metres, from 15 cm above the column up to the shortest rod. Make `Rebar Height` 3-6 m and the group is a reinforcement cage (`Column Random` gives every column its own height, e.g. 4 ± 1 = 3-5 m; `Height Random` only moves single rods); 0.5-1 m of spacing is enough for the look. The rings are part of `CB_Columns`. All rod faces are smooth-shaded (one smoothing group), column faces stay flat. Turn it off with the `Rebar` checkbox. The rods are part of the `CB_Columns` mesh and share its UVs.
 
 ### Walls
 
@@ -311,6 +317,7 @@ Boxes of different height and length on the floors, so the frame looks lived-in 
 * Every floor module on the chosen floors (`Floors`) gets at most one box, which appears with probability `Factor` × the module weight (fewer in the middle).
 * Floors are numbered like walls: 1 is the ground, 2 is the floor above the first storey, the last number (floors + 1) is the roof.
 * The size is random within ranges: height 0.5-2 m, length 1-2 m, width 0.4-1 m. A box can lie along X or along Y. A swapped Min and Max does no harm.
+* **Pipes.** `Cylinder Share` (20% by default) of the debris is a pile of lying pipes or logs instead of a box: smooth cylinders with 8 sides, in a row of 2-4 or a small pyramid (2 + 1 or 3 + 2), along X or Y, like a stack seen from the front. The radius is 0.1-0.25 m, the length comes from `Length`. A pile stays inside its module and never lies over a hole. The rule about formwork props below applies to it too. Boxes are the other 80%.
 * The box stands inside its module, inset from the edges, so it does not cross columns and walls. No boxes in the modules under a shaft or over a hole. **No boxes among the formwork props:** like the lamps, a module gets no debris on a floor where props stand (the floors under the top `Top Slabs` slabs, with `Formwork Props` on), so no box crosses a tripod. One box per module, so boxes do not intersect each other.
 * **No bottom face**, the other five faces are flat (the bottom is hidden in the slab or the ground).
 * Everything is tied to `Seed` and to the module: Rebuild repeats the result, changing other settings does not reshuffle the debris.

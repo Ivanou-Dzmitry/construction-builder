@@ -442,6 +442,40 @@ def _add_box(bm, lo, hi, sides=(True, True, True, True), bottom=True, top=True):
     return made
 
 
+def _add_prism(bm, cx, cy, half_x, half_y, z0, z1, segments):
+    """Add a column with a round section (a prism with `segments` sides) and return its faces.
+
+    The section is the regular polygon whose flats touch `cx +- half_x` and
+    `cy +- half_y` when `segments` is a multiple of 4 (8 by default), so it is as wide as
+    the box column. No bottom face (the foot is buried); the top is one n-gon.
+    The side is smooth-shaded; the top has its own vertices, so the smooth side does not
+    blend into the flat top.
+
+    Русский: Добавляет колонну круглого сечения (призма с `segments` сторонами)
+    и возвращает её грани. Сечение это правильный многоугольник, плоскости
+    которого касаются `cx ± half_x` и `cy ± half_y`, когда `segments` кратно 4
+    (по умолчанию 8), то есть по ширине как бокс-колонна. Нижней грани нет (пята
+    в земле); верх это один n-угольник. Боковина сглажена; у верха свои вершины,
+    поэтому гладкая боковина не смешивается с плоским верхом.
+    """
+    n = max(segments, 3)
+    scale = 1.0 / math.cos(math.pi / n)  # circumradius from the flat-to-centre distance / радиус описанной окружности по расстоянию от плоскости до центра
+    ring = []
+    for k in range(n):
+        angle = math.pi / n + 2.0 * math.pi * k / n
+        ring.append((cx + half_x * scale * math.cos(angle), cy + half_y * scale * math.sin(angle)))
+    bottom = [bm.verts.new((x, y, z0)) for x, y in ring]
+    top = [bm.verts.new((x, y, z1)) for x, y in ring]
+    cap = [bm.verts.new((x, y, z1)) for x, y in ring]  # its own vertices: the cap stays flat / свои вершины: крышка остаётся плоской
+    faces = [bm.faces.new(cap)]
+    for k in range(n):
+        m = (k + 1) % n
+        side = bm.faces.new((bottom[k], bottom[m], top[m], top[k]))
+        side.smooth = True
+        faces.append(side)
+    return faces
+
+
 def _add_slab_with_hole(bm, lo, hi, hole, sides):
     """A slab module with a square hole through it.
 
@@ -537,7 +571,8 @@ def build_floors(props, offset):
 
 
 def build_columns(props, offset):
-    """One box per grid node, from `column_foot` below the ground to the top, through the slabs.
+    """One column per grid node (a box, or with `column_shape` CYLINDER a round prism with
+    `column_segments` sides), from `column_foot` below the ground to the top, through the slabs.
 
     Each column rises above the top slab by `column_extension` plus a random
     0..`column_height_variation` (seeded, so a Rebuild gives the same result).
@@ -550,7 +585,8 @@ def build_columns(props, offset):
     A column taller than `uv_column_cut` gets an edge loop every `uv_column_cut`
     metres (for the UV cut, see unwrap); lower columns are not changed.
 
-    Русский: Один бокс на узел сетки, от `column_foot` под землёй до верха, сквозь плиты.
+    Русский: Одна колонна на узел сетки (бокс или, с `column_shape` CYLINDER, круглая
+    призма с `column_segments` сторонами), от `column_foot` под землёй до верха, сквозь плиты.
     Каждая колонна поднимается над верхней плитой на `column_extension` плюс
     случайные 0..`column_height_variation` (с зерном, поэтому Rebuild даёт
     тот же результат). С `rebar` из каждой верхушки торчит группа 3×3 тонких
@@ -593,12 +629,15 @@ def build_columns(props, offset):
                 rebar = False
         # no bottom face: the column foot goes `column_foot` below the ground, through the ground slab
         # нижней грани нет: пята колонны уходит на `column_foot` под землю, сквозь плиту на земле
-        faces = _add_box(
-            bm,
-            (cx - half_x, cy - half_y, 0.0 - props.column_foot),
-            (cx + half_x, cy + half_y, top),
-            bottom=False,
-        )
+        if props.column_shape == "CYLINDER":
+            faces = _add_prism(bm, cx, cy, half_x, half_y, 0.0 - props.column_foot, top, props.column_segments)
+        else:
+            faces = _add_box(
+                bm,
+                (cx - half_x, cy - half_y, 0.0 - props.column_foot),
+                (cx + half_x, cy + half_y, top),
+                bottom=False,
+            )
         # A tall column gets an edge loop every `uv_column_cut` metres, so its UVs can be cut there:
         # one 37 m island would limit the scale of the whole tile. A lower column is not touched.
         # У высокой колонны пояс рёбер через каждые `uv_column_cut` м, чтобы резать там UV:
@@ -610,30 +649,50 @@ def build_columns(props, offset):
                 geom = list(set(bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-5, plane_co=(0.0, 0.0, level), plane_no=(0.0, 0.0, 1.0))["geom"]))
                 level += props.uv_column_cut
         if rebar:
-            _add_rebar(bm, props, cx, cy, top, random.Random(f"{props.random_seed}|rebar|{i}|{j}"))
+            variation = props.rebar_column_variation
+            shift = random.Random(f"{props.random_seed}|rebar-column|{i}|{j}").uniform(-variation, variation) if variation > 0.0 else 0.0
+            _add_rebar(bm, props, cx, cy, top, random.Random(f"{props.random_seed}|rebar|{i}|{j}"), shift)
     return bm
 
 
 REBAR_EMBED = 0.05  # how far a rod starts inside the column / насколько прут начинается внутри колонны
 REBAR_EDGE_GAP = 0.04  # clear distance from the column edge to a rod / расстояние в свету от края колонны до прута
+REBAR_RING_START = 0.15  # metres, the first ring above the column top / метры, первое кольцо над верхом колонны
+REBAR_RING_BAND = 0.04  # metres, height of a ring (a flat band) / метры, высота кольца (плоская лента)
+REBAR_RING_THICK = 0.012  # metres, thickness of the band / метры, толщина ленты
 
 
-def _add_rebar(bm, props, cx, cy, top, rng):
+def _add_rebar(bm, props, cx, cy, top, rng, column_shift=0.0):
     """3x3 thin boxes on top of a column; all share one smoothing group.
 
     Every rod gets its own height: `rebar_height` +- `rebar_height_variation`.
+    `column_shift` moves the whole group up or down (`rebar_column_variation`, drawn per
+    column), so every column has its own cage: 4 m with a variation of 1 gives 3-5 m.
+    With `rebar_ring_spacing` > 0 a flat square ring (a stirrup) goes round the
+    group every `rebar_ring_spacing` metres, from just above the column up to the
+    shortest rod, so a tall rebar (3-6 m) reads as a reinforcement cage.
 
     Русский: 9 тонких боксов 3×3 на верхушке колонны; все в одной группе
     сглаживания. У каждого прута своя высота: `rebar_height` ±
-    `rebar_height_variation`.
+    `rebar_height_variation`. `column_shift` сдвигает весь пучок вверх или вниз
+    (`rebar_column_variation`, случайно на колонну), поэтому у каждой колонны свой
+    каркас: 4 м при разбросе 1 дают 3-5 м. С `rebar_ring_spacing` > 0 вокруг пучка через
+    каждые `rebar_ring_spacing` метров идёт плоское квадратное кольцо (хомут),
+    от верха колонны до самого короткого прута, поэтому высокая арматура
+    (3-6 м) читается как арматурный каркас.
     """
     rod = props.rebar_size
-    reach_x = max(props.column_width / 2 - REBAR_EDGE_GAP - rod / 2, 0.0)
-    reach_y = max(props.column_depth / 2 - REBAR_EDGE_GAP - rod / 2, 0.0)
+    if props.column_shape == "CYLINDER":  # the corner rods must stay inside the round section / угловые прутья должны остаться внутри круглого сечения
+        reach_x = max((props.column_width / 2 - REBAR_EDGE_GAP) / math.sqrt(2.0) - rod / 2, 0.0)
+        reach_y = max((props.column_depth / 2 - REBAR_EDGE_GAP) / math.sqrt(2.0) - rod / 2, 0.0)
+    else:
+        reach_x = max(props.column_width / 2 - REBAR_EDGE_GAP - rod / 2, 0.0)
+        reach_y = max(props.column_depth / 2 - REBAR_EDGE_GAP - rod / 2, 0.0)
     for ix in (-1, 0, 1):
         for iy in (-1, 0, 1):
             height = max(
                 props.rebar_height
+                + column_shift
                 + rng.uniform(-props.rebar_height_variation, props.rebar_height_variation),
                 0.01,
             )
@@ -647,6 +706,21 @@ def _add_rebar(bm, props, cx, cy, top, rng):
             )
             for face in faces:
                 face.smooth = True
+    spacing = props.rebar_ring_spacing
+    shortest = max(props.rebar_height + column_shift - props.rebar_height_variation, 0.01)
+    if spacing > 0.0 and (reach_x > 0.0 or reach_y > 0.0):
+        half_x = reach_x + rod / 2 - 0.002  # a hair inside the outer rods, so the ring touches them / чуть внутрь внешних прутьев, чтобы кольцо их касалось
+        half_y = reach_y + rod / 2 - 0.002
+        z = top + REBAR_RING_START
+        while z + REBAR_RING_BAND <= top + shortest - 0.02:
+            _add_slab_with_hole(
+                bm,
+                (cx - half_x - REBAR_RING_THICK, cy - half_y - REBAR_RING_THICK, z),
+                (cx + half_x + REBAR_RING_THICK, cy + half_y + REBAR_RING_THICK, z + REBAR_RING_BAND),
+                (cx - half_x, cy - half_y, cx + half_x, cy + half_y),
+                (True, True, True, True),
+            )
+            z += spacing
 
 
 def parse_floor_set(text, max_floor):
@@ -1007,8 +1081,97 @@ def build_shafts(props, offset):
     return bm
 
 
+PIPE_RADIUS = (0.1, 0.25)  # metres, radius range of a lying pipe or log / метры, диапазон радиуса лежащей трубы или бревна
+PIPE_SEGMENTS = 8  # sides of a pipe / сторон у трубы
+
+
+def _add_cylinder(bm, along_x, centre, radius, length, segments=PIPE_SEGMENTS):
+    """A cylinder lying on its side, with a smooth barrel and flat ends.
+
+    `along_x` gives the axis (X or Y). `radius` is the distance from the axis to a
+    flat, so a pipe whose axis is `radius` above the floor touches the floor and its
+    neighbours along a flat. The ends use their own vertices, so the smooth barrel
+    does not blend into the flat caps.
+
+    Русский: Цилиндр, лежащий на боку, с гладкой боковиной и плоскими торцами.
+    `along_x` задаёт ось (X или Y). `radius` это расстояние от оси до плоскости,
+    поэтому труба с осью на высоте `radius` касается пола и соседей плоскостью.
+    У торцов свои вершины, поэтому гладкая боковина не смешивается с плоскими
+    крышками.
+    """
+    cx, cy, cz = centre
+    n = max(segments, 3)
+    big = radius / math.cos(math.pi / n)  # circumradius / радиус описанной окружности
+    angles = [math.pi / n + 2.0 * math.pi * k / n for k in range(n)]  # a flat lies on the floor / плоскость лежит на полу
+
+    def point(angle, end):
+        c, s = math.cos(angle), math.sin(angle)
+        if along_x:
+            return (cx + end * length / 2, cy + big * c, cz + big * s)
+        return (cx + big * c, cy + end * length / 2, cz + big * s)
+
+    def face(verts, direction, smooth=False):
+        made = bm.faces.new(verts)
+        made.normal_update()
+        if made.normal.dot(direction) < 0:
+            made.normal_flip()
+        made.smooth = smooth
+
+    barrel = {end: [bm.verts.new(point(a, end)) for a in angles] for end in (-1, 1)}
+    for k in range(n):
+        m = (k + 1) % n
+        mid = (angles[k] + angles[m]) / 2 if m else angles[k] + math.pi / n
+        out = (0.0, math.cos(mid), math.sin(mid)) if along_x else (math.cos(mid), 0.0, math.sin(mid))
+        face((barrel[-1][k], barrel[-1][m], barrel[1][m], barrel[1][k]), out, smooth=True)
+    for end in (-1, 1):
+        cap = [bm.verts.new(point(a, end)) for a in angles]
+        face(cap, (end, 0.0, 0.0) if along_x else (0.0, end, 0.0))
+
+
+def _add_pipe_pile(bm, rng, x0, y0, room, z, length_range, hole):
+    """A few pipes (or logs) lying on the floor: a row, or a pile of 2 + 1 / 3 + 2 pipes.
+
+    The pile is seen from the front as a row of circles or a small pyramid. It stays
+    inside the `room` x `room` square at (x0, y0) and is skipped if it would lie over
+    a slab hole. Returns True if the pile was added.
+
+    Русский: Несколько труб (или брёвен), лежащих на полу: ряд или горка 2 + 1 / 3 + 2.
+    Спереди это ряд кружков или небольшая пирамида. Горка лежит внутри квадрата
+    `room` × `room` в точке (x0, y0) и пропускается, если оказалась бы над отверстием
+    в плите. Возвращает True, если горка добавлена.
+    """
+    radius = rng.uniform(*PIPE_RADIUS)
+    length = min(rng.uniform(*length_range), room)
+    along_x = rng.random() < 0.5
+    pyramid = rng.random() < 0.5
+    fit = max(int(room // (2.0 * radius)), 1)  # how many pipes fit side by side / сколько труб помещается рядом
+    if pyramid and fit >= 2:
+        bottom = min(rng.choice((2, 3)), fit)
+        rows = [bottom, bottom - 1]
+    else:
+        rows = [min(rng.randint(2, 4), fit)]
+    across = 2.0 * radius * rows[0]
+    lx, ly = (length, across) if along_x else (across, length)
+    px = x0 + rng.uniform(0.0, room - lx)
+    py = y0 + rng.uniform(0.0, room - ly)
+    if hole is not None and _rects_overlap(hole, (px, py, px + lx, py + ly)):
+        return False
+    for level, count in enumerate(rows):
+        zc = z + radius + level * math.sqrt(3.0) * radius
+        shift = (rows[0] - count) * radius  # a row above sits in the gaps of the one below / верхний ряд сидит в щелях нижнего
+        for k in range(count):
+            lateral = shift + radius + k * 2.0 * radius
+            if along_x:
+                _add_cylinder(bm, True, (px + length / 2, py + lateral, zc), radius, length)
+            else:
+                _add_cylinder(bm, False, (px + lateral, py + length / 2, zc), radius, length)
+    return True
+
+
 def build_debris(props, offset):
-    """Construction debris: boxes standing on the slabs (bricks, pallets...).
+    """Construction debris: boxes standing on the slabs (bricks, pallets...), and
+    some modules (`debris_cylinders`, 20% by default) get a pile of lying pipes or logs
+    instead: smooth cylinders with 8 sides, in a row or a small pyramid.
 
     Every module on the selected floors (`debris_floors`) gets at most one box,
     with probability `debris_factor` times the module's edge weight (fewer boxes
@@ -1022,7 +1185,9 @@ def build_debris(props, offset):
     (floor, module), so a Rebuild repeats it and changing other settings does
     not reshuffle the rest.
 
-    Русский: Строительный мусор: боксы на плитах (кирпичи, поддоны...).
+    Русский: Строительный мусор: боксы на плитах (кирпичи, поддоны...), а в части
+    модулей (`debris_cylinders`, по умолчанию 20%) вместо бокса лежит горка труб или
+    брёвен: гладкие цилиндры на 8 сторон, рядом или небольшой пирамидой.
     Каждый модуль на выбранных этажах (`debris_floors`) получает не больше
     одного бокса с вероятностью `debris_factor` на вес модуля (в середине
     здания меньше). Этаж k это пол этажа k, нумерация как у `wall_floors`: 1
@@ -1060,6 +1225,10 @@ def build_debris(props, offset):
             if props.formwork and propped_from(props, built[(i, j)]) <= floor <= built[(i, j)]:  # the props stand here / здесь стоят стойки
                 continue
             if _roll(seed, "debris", floor, i, j) >= props.debris_factor * weights[(i, j)]:
+                continue
+            if _roll(seed, "debris-kind", floor, i, j) < props.debris_cylinders:  # a pile of pipes instead of a box / горка труб вместо бокса
+                rng = random.Random(f"{seed}|debris-pipes|{floor}|{i}|{j}")
+                _add_pipe_pile(bm, rng, i * size + inset, j * size + inset, room, z, (l_lo, l_hi), holes.get((floor - 1, (i, j))))
                 continue
             rng = random.Random(f"{seed}|debris-size|{floor}|{i}|{j}")
             length = min(rng.uniform(l_lo, l_hi), room)
