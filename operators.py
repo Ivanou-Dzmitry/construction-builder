@@ -58,6 +58,17 @@ def _read_version():
 VERSION = _read_version()
 
 
+def _refresh_file_name(self, context):
+    """Update callback: with Auto Name on, the File field follows the building at once.
+
+    Русский: Callback обновления: при включённом Auto Name поле File сразу следует за зданием.
+    """
+    if self.auto_name:
+        name = auto_file_name(self)
+        if self.file_name != name:
+            self.file_name = name
+
+
 class CB_Props(bpy.types.PropertyGroup):
     """All building parameters, stored in the scene as `scene.construction_builder`.
 
@@ -65,6 +76,7 @@ class CB_Props(bpy.types.PropertyGroup):
     `scene.construction_builder`.
     """
     modules_x: IntProperty(
+        update=_refresh_file_name,
         name="Modules X",
         description="Number of floor modules along X (the building width)",
         default=4,
@@ -72,6 +84,7 @@ class CB_Props(bpy.types.PropertyGroup):
         soft_max=50,
     )
     modules_y: IntProperty(
+        update=_refresh_file_name,
         name="Modules Y",
         description="Number of floor modules along Y (the building length)",
         default=3,
@@ -79,6 +92,7 @@ class CB_Props(bpy.types.PropertyGroup):
         soft_max=50,
     )
     floors: IntProperty(
+        update=_refresh_file_name,
         name="Floors",
         description="Number of floors (storeys): every one has a slab on top",
         default=5,
@@ -128,6 +142,7 @@ class CB_Props(bpy.types.PropertyGroup):
         unit="LENGTH",
     )
     column_shape: EnumProperty(
+        update=_refresh_file_name,
         name="Column Shape",
         description="Section of the columns",
         items=[
@@ -403,18 +418,32 @@ class CB_Props(bpy.types.PropertyGroup):
         unit="LENGTH",
     )
     shape: EnumProperty(
+        update=_refresh_file_name,
         name="Shape",
         description="Footprint of the building, seen from above",
         items=[
             ("RECT", "Rectangle", "A plain rectangle"),
             ("L", "L-shape", "Top bar and a left leg: a block is cut from the bottom-right corner"),
             ("U", "U-shape", "Top bar and two legs: a block is cut from the middle of the bottom side"),
+            ("T", "T-shape", "A wide top bar and a narrower stem down the middle: a block is cut from both bottom corners"),
+            ("BEND", "Bend", "A rectangle bent into an arc, like a curved building"),
         ],
         default="RECT",
     )
+    shape_bend: FloatProperty(
+        name="Bend",
+        description="The whole angle of the arc a Bend building is bent into. The "
+        "ends move towards -Y. It is limited so that the inner side keeps a sensible "
+        "radius. Columns keep their size, other parts follow the arc",
+        default=math.radians(60.0),
+        min=math.radians(5.0),
+        max=math.radians(180.0),
+        subtype="ANGLE",
+    )
     shape_cut_x: IntProperty(
         name="Cut Width",
-        description="Width of the cut-out block, in modules along X",
+        description="Width of the cut-out block, in modules along X (for a T: of "
+        "each of the two blocks, the stem is what is left between them)",
         default=2,
         min=1,
         soft_max=20,
@@ -553,6 +582,7 @@ class CB_Props(bpy.types.PropertyGroup):
         unit="LENGTH",
     )
     podium: BoolProperty(
+        update=_refresh_file_name,
         name="Podium",
         description="A podium (stylobate): the first storey is several normal "
         "storeys tall. It keeps the shafts and stairs but has no partitions; "
@@ -567,6 +597,7 @@ class CB_Props(bpy.types.PropertyGroup):
         max=6,
     )
     unfinished: BoolProperty(
+        update=_refresh_file_name,
         name="Unfinished Part",
         description="One side of the building is not finished yet: it has fewer "
         "storeys than the rest, so it has no upper slabs, walls, stairs and "
@@ -767,10 +798,13 @@ class CB_Props(bpy.types.PropertyGroup):
         default="",
     )
     auto_name: BoolProperty(
+        update=_refresh_file_name,
         name="Auto Name",
-        description="Rebuild writes the file name from the building into File: c, "
-        "floors, modules X-Y, shape (R, L or U), for example c10_8-8_L. You can "
-        "still edit it. Turn off to keep your own name",
+        description="The file name follows the building at once: c, floors, modules "
+        "X-Y, shape (R, L, U, T or B), then a suffix for every option that changes "
+        "it: _Po podium, _Un unfinished part, _Cy round columns. For example "
+        "c10_8-8_L or c9_4-4_R_Po_Un. You can still edit it. Turn off to keep your "
+        "own name",
         default=True,
     )
     file_name: StringProperty(
@@ -798,13 +832,24 @@ def export_folder(props):
 def auto_file_name(props):
     """The file name made from the building: c<floors>_<modules X>-<modules Y>_<shape>.
 
-    The shape letter is R (rectangle), L or U. For example `c10_8-8_L`.
+    The shape letter is R (rectangle), L, U, T or B (bend). Every option that changes the
+    building adds a suffix: `_Po` podium, `_Un` unfinished part, `_Cy` round columns.
+    For example `c10_8-8_L`, `c9_4-4_R_Po_Un`.
 
     Русский: Имя файла, собранное из здания: c<этажи>_<модули X>-<модули Y>_<форма>.
-    Буква формы: R (прямоугольник), L или U. Например `c10_8-8_L`.
+    Буква формы: R (прямоугольник), L, U, T или B (изгиб). Каждая опция, меняющая здание,
+    добавляет суффикс: `_Po` стилобат, `_Un` недостроенная часть, `_Cy` круглые колонны.
+    Например `c10_8-8_L`, `c9_4-4_R_Po_Un`.
     """
-    letter = {"RECT": "R", "L": "L", "U": "U"}[props.shape]
-    return f"c{props.floors}_{props.modules_x}-{props.modules_y}_{letter}"
+    letter = {"RECT": "R", "L": "L", "U": "U", "T": "T", "BEND": "B"}[props.shape]
+    name = f"c{props.floors}_{props.modules_x}-{props.modules_y}_{letter}"
+    if props.podium:
+        name += "_Po"
+    if props.unfinished:
+        name += "_Un"
+    if props.column_shape == "CYLINDER":
+        name += "_Cy"
+    return name
 
 
 def export_path(props):
@@ -1154,7 +1199,9 @@ class CB_PT_main(bpy.types.Panel):
         _pair(box, props, "Modules (X/Y)", "modules_x", "modules_y")
         box.prop(props, "floors")
         box.prop(props, "shape")
-        if props.shape != "RECT":
+        if props.shape == "BEND":
+            box.prop(props, "shape_bend")
+        elif props.shape != "RECT":
             _pair(box, props, "Cut (Width/Depth)", "shape_cut_x", "shape_cut_y")
         box.prop(props, "floor_height")
         box.prop(props, "module_size")

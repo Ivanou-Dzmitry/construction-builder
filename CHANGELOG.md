@@ -4,6 +4,24 @@ The version is set in `blender_manifest.toml` (the `version` field) and shown at
 
 Версия задаётся в `blender_manifest.toml` (поле `version`) и показывается вверху панели. Любое изменение кода поднимает версию, запись добавляется сюда. Каждая запись написана на английском и на русском.
 
+## 0.30.0
+
+**English**
+
+* **Two new building shapes.** `Shape` now also has **T-shape** and **Bend**.
+* **T-shape**: a wide top bar and a narrower stem down the middle. A block is cut from BOTH bottom corners (`Cut Width` is the width of each block, `Cut Depth` how far the stem reaches). The stem is what is left between them and stays centred. At least one module of the stem and one row of the bar always remain.
+* **Bend**: a rectangle bent into an arc, like a curved building (`Bend`, the whole angle of the arc, 60 degrees by default, from 5 to 180). The middle stays where it is, the ends move towards -Y. The slabs, walls, shafts, stairs, props and the rest are bent with it; the slabs and walls stay flat, because they are vertical extrusions. **Every column keeps its size and is moved as a whole**, so the columns are not thinner on the inside of the arc (0.4 m inside and outside; a plain bend would give 0.28 and 0.52). The angle is limited so that the inner side keeps a sensible radius and the plan never folds over itself.
+* **The file name shows every change.** The letters `T` and `B` are for the new shapes (`c10_8-8_T`). An option that changes the building adds a suffix: `_Po` podium, `_Un` unfinished part, `_Cy` round columns (`c9_4-4_R_Po_Un`). The `File` field now follows the building **at once** (when you change floors, modules, shape or one of these options), not only on Rebuild; `Auto Name` off keeps your own name.
+* The other shapes did not change: the geometry of the rectangle, L and U is identical to 0.29.0 (bit-for-bit comparison, 45 of 45 objects). The mask and the UV are checked on both new shapes (no wrong polygon), the limits and the extreme angles (5 and 180 degrees, a deep and short building) build without errors.
+
+**Русский**
+
+* **Две новые формы здания.** В `Shape` теперь есть **T-shape** и **Bend**.
+* **T-shape**: широкая верхняя перемычка и более узкая ножка посередине. Блок вырезается из ОБОИХ нижних углов (`Cut Width` это ширина каждого блока, `Cut Depth` на сколько уходит вниз ножка). Ножка это то, что осталось между ними, она всегда по центру. Всегда остаются хотя бы один модуль ножки и один ряд перемычки.
+* **Bend**: прямоугольник, изогнутый в дугу, как изогнутое здание (`Bend`, полный угол дуги, по умолчанию 60 градусов, от 5 до 180). Середина остаётся на месте, концы уходят к -Y. Вместе со зданием изгибаются плиты, стены, шахты, лестницы, стойки и остальное; плиты и стены остаются плоскими, потому что это вертикальные выдавливания. **Каждая колонна сохраняет размер и переносится целиком**, поэтому колонны не тоньше с внутренней стороны дуги (0.4 м и внутри, и снаружи; простой изгиб дал бы 0.28 и 0.52). Угол ограничен, чтобы у внутренней стороны оставался разумный радиус и план не складывался сам на себя.
+* **Имя файла показывает каждое изменение.** Для новых форм буквы `T` и `B` (`c10_8-8_T`). Опция, меняющая здание, добавляет суффикс: `_Po` стилобат, `_Un` недостроенная часть, `_Cy` круглые колонны (`c9_4-4_R_Po_Un`). Поле `File` теперь следует за зданием **сразу** (при смене этажей, модулей, формы или одной из этих опций), а не только при Rebuild; выключенный `Auto Name` сохраняет своё имя.
+* Остальные формы не изменились: геометрия прямоугольника, Г и П идентична 0.29.0 (побитовое сравнение, 45 из 45 объектов). Маска и UV проверены на обеих новых формах (неверных полигонов нет), крайние значения и углы (5 и 180 градусов, глубокое и короткое здание) собираются без ошибок.
+
 ## 0.29.0
 
 **English**

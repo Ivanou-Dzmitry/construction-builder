@@ -8,7 +8,7 @@ A Blender 5.2+ extension that builds the frame of a building under construction:
 
 ![Two taller buildings, 15 and 12 floors](docs/preview2.webp)
 
-The building can be a rectangle, an L shape, a U shape, or have a podium (a tall first storey). One side can also be left unfinished: lower than the rest, as on a real site.
+The building can be a rectangle, an L, U or T shape, a bent (curved) building, or have a podium (a tall first storey). One side can also be left unfinished: lower than the rest, as on a real site.
 
 ## Installation
 
@@ -54,8 +54,9 @@ Paired fields (for example Width/Depth) share one row in the panel.
 |---|---|---|
 | Modules X / Y | Number of floor modules along X (the building width) and Y (the length) | 4 / 3 |
 | Floors | Number of floors (slabs) | 5 |
-| Shape | Footprint seen from above: Rectangle, L-shape or U-shape | Rectangle |
-| Cut Width / Depth | Size of the cut-out block in modules (L and U only) | 2 / 2 |
+| Shape | Footprint seen from above: Rectangle, L-shape, U-shape, T-shape or Bend | Rectangle |
+| Cut Width / Depth | Size of the cut-out block in modules (L, U and T; for a T each of the two blocks) | 2 / 2 |
+| Bend | The whole angle of the arc a Bend building is bent into, degrees (Bend only) | 60 |
 | Floor Height | Distance between neighbouring slabs, m | 3 |
 | Module Size | Side of a square module and the column grid step, m | 3 |
 | Podium | Podium (stylobate): the first storey is several times taller, with the shaft and stairs but no partitions. Walls and railings start from floor 2, debris stays on every floor | off |
@@ -220,6 +221,8 @@ The building is a set of modules: a block is cut out of the `Modules X` × `Modu
 * **Rectangle**: a rectangle.
 * **L-shape**: the block is cut from the bottom-right corner, leaving a top bar and a left leg.
 * **U-shape**: the block is cut from the middle of the bottom side, leaving a top bar and two legs.
+* **T-shape**: a block is cut from **both** bottom corners, leaving a wide top bar and a narrower stem down the middle. `Cut Width` is the width of each block, `Cut Depth` how far the stem reaches; the stem is centred.
+* **Bend**: the rectangle is bent into an arc (`Bend` sets the whole angle of the arc, 60 degrees by default). The middle stays where it is and the ends move towards -Y. Slabs, walls, shafts, stairs, props, railings, debris and lamps follow the arc, and the slabs and walls stay flat. **Every column keeps its size** and is moved as a whole, so the columns are not thinner on the inside of the arc. The angle is limited so that the inner side keeps a sensible radius. A bend does not cut anything, so `Cut Width` and `Cut Depth` are hidden.
 
 `Cut Width` and `Cut Depth` set the size of the block in modules. They limit themselves: a bar (at least one row) and a leg (two for U) always remain. Slabs, columns, walls, shafts, stairs, debris and UVs follow the shape. If the building has no module at the wanted place, a shaft or stair moves to the nearest free one.
 
@@ -379,7 +382,7 @@ You set up a building and want to keep it or give it to someone: the `Config` bo
 
 * All objects are exported to one FBX file (meshes only). With `Single Mesh` that is one object, `CB_Building`.
 * **One material.** With the `One Material` checkbox (on) every object gets the single material `CB_Building` with the ID mask as base colour for the duration of the export. The FBX has one material and one texture set, the groups are told apart by `<name>_ID.png`. The coloured group materials come back in Blender afterwards. Checked by re-importing the FBX: one material on all objects, six without the checkbox.
-* The file name is made by **Rebuild** from the building: `c` + floors + `_` + modules X-Y + `_` + shape (R, L or U), for example `c10_8-8_L.fbx` (10 floors, 8 x 8 modules, L shape). You can edit it in the **File** field; turn `Auto Name` off to keep your own name. Without a Rebuild the default is `ConstructionBuilder.fbx`. With `ID Mask` on, `<name>_ID.png` is saved next to it.
+* The file name is made by **Rebuild** from the building: `c` + floors + `_` + modules X-Y + `_` + shape (R, L, U, T or B), for example `c10_8-8_L.fbx` (10 floors, 8 x 8 modules, L shape). Every option that changes the building adds a suffix: `_Po` podium, `_Un` unfinished part, `_Cy` round columns, so `c9_4-4_R_Po_Un` is a rectangle with a podium and an unfinished part. The name changes **at once** when you change one of these options (not only on Rebuild). You can edit it in the **File** field; turn `Auto Name` off to keep your own name. Without a Rebuild the default is `ConstructionBuilder.fbx`. With `ID Mask` on, `<name>_ID.png` is saved next to it.
 * The default folder is `ConstructionBuilder` next to the .blend file. If the file is not saved, it is created in `Documents`. Another folder can be chosen in the **Folder** field.
 * If you press **Export FBX** before the first Rebuild, you get the message "Press Rebuild first".
 

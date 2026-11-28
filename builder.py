@@ -73,7 +73,87 @@ def footprint_cells(props):
             return cells
         left = (nx - cut_x) // 2
         return {c for c in cells if not (left <= c[0] < left + cut_x and c[1] < cut_y)}
-    return cells
+    if props.shape == "T":  # a block is cut from BOTH bottom corners; the stem is what is left between them / блок вырезан из ОБОИХ нижних углов; ножка это то, что осталось между ними
+        cut_x = min(props.shape_cut_x, (nx - 1) // 2)
+        if cut_x < 1 or cut_y < 1:
+            return cells
+        return {c for c in cells if not ((c[0] < cut_x or c[0] >= nx - cut_x) and c[1] < cut_y)}
+    return cells  # RECT, and BEND (a plain rectangle that is bent afterwards, see bend_for) / RECT и BEND (обычный прямоугольник, который потом изгибается, см. bend_for)
+
+
+class _Bend:
+    """Bends the finished building about a vertical axis, so a straight bar becomes an arc.
+
+    A point at (x, y) moves along the arc: x becomes the angle along the arc, y the
+    distance from the centre of the bend. The middle of the building stays where it
+    is, the ends move towards -Y. Everything that is built from vertical extrusions
+    (slabs, walls, columns) stays planar, so the faces stay flat.
+
+    Русский: Изгибает готовое здание вокруг вертикальной оси, так что прямая
+    перемычка становится дугой. Точка (x, y) едет по дуге: x становится углом
+    вдоль дуги, y расстоянием от центра изгиба. Середина здания остаётся на месте,
+    концы уходят к -Y. Всё, что построено вертикальным выдавливанием (плиты,
+    стены, колонны), остаётся плоским, поэтому грани не коробятся.
+    """
+
+    def __init__(self, theta, xc, yc, length):
+        self.xc = xc
+        self.yc = yc
+        self.radius = length / theta  # of the middle line of the building / средней линии здания
+
+    def point(self, x, y):
+        a = (x - self.xc) / self.radius
+        rho = self.radius + (y - self.yc)
+        return (self.xc + rho * math.sin(a), self.yc - self.radius + rho * math.cos(a))
+
+    def apply(self, bm):
+        """Move every vertex of `bm` onto the arc.
+
+        Русский: Переносит каждую вершину `bm` на дугу.
+        """
+        for v in bm.verts:
+            v.co.x, v.co.y = self.point(v.co.x, v.co.y)
+
+    def place(self, verts, cx, cy):
+        """Move a small piece (a column) as one rigid body to where its centre (cx, cy) lands.
+
+        Without it the piece would be stretched: its width along the arc would change with
+        the distance from the centre of the bend (a column 0.4 m wide would be 0.28 m inside
+        and 0.52 m outside).
+
+        Русский: Переносит небольшую деталь (колонну) как твёрдое тело туда, куда попадает её
+        центр (cx, cy). Иначе деталь растянулась бы: её ширина вдоль дуги менялась бы с
+        расстоянием от центра изгиба (колонна 0.4 м была бы 0.28 м внутри и 0.52 м снаружи).
+        """
+        nx, ny = self.point(cx, cy)
+        a = (cx - self.xc) / self.radius
+        c, s = math.cos(a), math.sin(a)
+        for v in verts:
+            dx, dy = v.co.x - cx, v.co.y - cy
+            v.co.x = nx + dx * c + dy * s
+            v.co.y = ny - dx * s + dy * c
+
+
+def bend_for(props, offset):
+    """The bend of a `BEND` building (None for every other shape).
+
+    `shape_bend` is the whole angle of the arc. It is limited so that the inner side of
+    the building keeps a radius of at least a tenth of the depth, so the plan never folds
+    over itself.
+
+    Русский: Изгиб здания формы `BEND` (None для остальных форм). `shape_bend` это полный
+    угол дуги. Он ограничен так, чтобы у внутренней стороны радиус был не меньше десятой
+    доли глубины и план не складывался сам на себя.
+    """
+    if props.shape != "BEND":
+        return None
+    size = props.module_size
+    length = props.modules_x * size
+    depth = props.modules_y * size
+    theta = min(props.shape_bend, math.pi, length / (0.6 * depth))
+    if theta < 1e-3:
+        return None
+    return _Bend(theta, offset[0] + length / 2, offset[1] + depth / 2, length)
 
 
 def _nearest_free(target, footprint, taken, prefer=None):
@@ -610,6 +690,7 @@ def build_columns(props, offset):
     half_x = props.column_width / 2
     half_y = props.column_depth / 2
     rng = random.Random(props.random_seed)
+    bend = bend_for(props, offset)
     bm = bmesh.new()
     for i, j in sorted(nodes):
         cx = i * size + ox
@@ -629,6 +710,7 @@ def build_columns(props, offset):
                 rebar = False
         # no bottom face: the column foot goes `column_foot` below the ground, through the ground slab
         # нижней грани нет: пята колонны уходит на `column_foot` под землю, сквозь плиту на земле
+        start = len(bm.verts)
         if props.column_shape == "CYLINDER":
             faces = _add_prism(bm, cx, cy, half_x, half_y, 0.0 - props.column_foot, top, props.column_segments)
         else:
@@ -652,6 +734,9 @@ def build_columns(props, offset):
             variation = props.rebar_column_variation
             shift = random.Random(f"{props.random_seed}|rebar-column|{i}|{j}").uniform(-variation, variation) if variation > 0.0 else 0.0
             _add_rebar(bm, props, cx, cy, top, random.Random(f"{props.random_seed}|rebar|{i}|{j}"), shift)
+        if bend is not None:  # every column keeps its size: it is moved as a whole to its place on the arc / колонна сохраняет размер: переносится целиком на своё место на дуге
+            bm.verts.ensure_lookup_table()
+            bend.place(bm.verts[start:], cx, cy)
     return bm
 
 
@@ -2554,9 +2639,16 @@ def rebuild(context, props):
     else:
         offset = (0.0, 0.0)
 
+    bend = bend_for(props, offset)  # the columns are bent inside build_columns, one by one / колонны изгибаются внутри build_columns, по одной
+
+    def bent(bm):
+        if bend is not None and bm is not None:
+            bend.apply(bm)
+        return bm
+
     coll = _get_collection(context)
     objs = [
-        _put_mesh(coll, FLOORS_NAME, build_floors(props, offset)),
+        _put_mesh(coll, FLOORS_NAME, bent(build_floors(props, offset))),
         _put_mesh(coll, COLUMNS_NAME, build_columns(props, offset)),
     ]
     optional = (
@@ -2570,7 +2662,7 @@ def rebuild(context, props):
         (LAMPS_NAME, props.lamps, build_lamps),
     )
     for name, enabled, build in optional:
-        bm = build(props, offset) if enabled else None
+        bm = bent(build(props, offset)) if enabled else None
         if bm is not None and bm.faces:
             objs.append(_put_mesh(coll, name, bm))
         else:
