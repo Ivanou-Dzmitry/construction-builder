@@ -224,6 +224,10 @@ The building is a set of modules: a block is cut out of the `Modules X` × `Modu
 * **T-shape**: a block is cut from **both** bottom corners, leaving a wide top bar and a narrower stem down the middle. `Cut Width` is the width of each block, `Cut Depth` how far the stem reaches; the stem is centred.
 * **Bend**: the rectangle is bent into an arc (`Bend` sets the whole angle of the arc, 60 degrees by default). The middle stays where it is and the ends move towards -Y. Slabs, walls, shafts, stairs, props, railings, debris and lamps follow the arc, and the slabs and walls stay flat. **Every column keeps its size** and is moved as a whole, so the columns are not thinner on the inside of the arc. The angle is limited so that the inner side keeps a sensible radius. A bend does not cut anything, so `Cut Width` and `Cut Depth` are hidden.
 
+![The shapes seen from above: Rectangle, L, U, T and Bend](docs/shapes_top.jpg)
+
+*Top view, left to right: Rectangle, L-shape, U-shape, T-shape, Bend.*
+
 `Cut Width` and `Cut Depth` set the size of the block in modules. They limit themselves: a bar (at least one row) and a leg (two for U) always remain. Slabs, columns, walls, shafts, stairs, debris and UVs follow the shape. If the building has no module at the wanted place, a shaft or stair moves to the nearest free one.
 
 ### Fire stairs
