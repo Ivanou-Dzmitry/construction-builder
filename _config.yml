@@ -1,4 +1,4 @@
-# GitHub Pages: the README is the home page / README это главная страница
+# GitHub Pages: index.md is the short home page, the README is the full documentation / index.md это короткая главная, README это полная документация
 title: ConstructionBuilder
 description: Blender extension that builds a building under construction / Расширение Blender для строящегося здания
 theme: jekyll-theme-cayman
