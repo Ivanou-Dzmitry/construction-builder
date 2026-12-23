@@ -5,9 +5,9 @@ stairs, formwork, railings, lamps, debris), with UVs, an ID mask and FBX export.
 лампы, мусор) с UV, ID-маской и экспортом в FBX.
 """
 
-from . import operators
+from . import gizmos, operators
 
-modules = (operators,)
+modules = (operators, gizmos)
 
 
 def register():

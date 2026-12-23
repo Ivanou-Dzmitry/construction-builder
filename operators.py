@@ -6,8 +6,6 @@
 import json
 import math
 import os
-import subprocess
-import sys
 import tomllib
 
 import bpy
@@ -478,6 +476,12 @@ class CB_Props(bpy.types.PropertyGroup):
             ("BLOCKS", "Blocks", "A few big boxes stepping up, touching at the corners"),
         ],
         default="FLIGHT",
+    )
+    stairs_cells: StringProperty(
+        name="Custom Modules",
+        description="Modules with a stair as X,Y from 1, e.g. '2,2; 8,2'. Empty = by "
+        "Position. Dragging a stair in the viewport fills this in",
+        default="",
     )
     stairs_position: EnumProperty(
         name="Position",
@@ -996,12 +1000,7 @@ class CB_OT_open_folder(bpy.types.Operator):
     def execute(self, context):
         folder = export_folder(context.scene.construction_builder)
         os.makedirs(folder, exist_ok=True)
-        if sys.platform == "win32":
-            os.startfile(folder)
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", folder])
-        else:
-            subprocess.Popen(["xdg-open", folder])
+        bpy.ops.wm.path_open(filepath=folder)  # Blender's own, on every system / штатный оператор Blender на всех системах
         return {"FINISHED"}
 
 
@@ -1194,6 +1193,7 @@ class CB_PT_main(bpy.types.Panel):
         row = layout.row()  # on top, so there is no scrolling down to rebuild / вверху, чтобы не мотать вниз ради Rebuild
         row.scale_y = 1.6
         row.operator("construction_builder.rebuild", icon="FILE_REFRESH")
+        layout.prop(context.window_manager, "construction_builder_handles")
 
         box = _section(layout, "building", "Building", "MOD_BUILD", opened=True)
         _pair(box, props, "Modules (X/Y)", "modules_x", "modules_y")
@@ -1288,7 +1288,10 @@ class CB_PT_main(bpy.types.Panel):
         sub = box.column(align=True)
         sub.active = props.stairs
         sub.prop(props, "stairs_style")
-        sub.prop(props, "stairs_position")
+        row = sub.row()
+        row.active = not props.stairs_cells.strip()
+        row.prop(props, "stairs_position")
+        sub.prop(props, "stairs_cells")
         sub.prop(props, "stairs_up_to")
 
         box = _section(layout, "formwork_props", "Formwork Props", "GRIP")

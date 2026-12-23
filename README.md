@@ -20,18 +20,18 @@ The building can be a rectangle, an L, U or T shape, a bent (curved) building, o
 
    The `dist` folder must exist, create it first.
 
-2. In Blender: **Edit → Preferences → Get Extensions → arrow in the top right corner → Install from Disk** and pick `construction_builder-0.19.0.zip`.
+2. In Blender: **Edit → Preferences → Get Extensions → arrow in the top right corner → Install from Disk** and pick `construction_builder-X.Y.Z.zip`.
 3. Enable the **ConstructionBuilder** extension.
 
 For development you do not need the zip: in **Preferences → Get Extensions → Repositories → Add Local Repository** point to the folder that holds `ConstructionBuilder`, or simply copy the extension folder to `%APPDATA%\Blender Foundation\Blender\5.2\extensions\user_default\`.
 
 ## Versions
 
-The version lives in one place: the `version` field of `blender_manifest.toml`. It is shown at the top of the panel and is part of the zip name (`construction_builder-0.19.0.zip`). Every code change bumps the version and adds an entry to [CHANGELOG.md](CHANGELOG.md). To update an installed extension, remove the old one and install the new zip.
+The version lives in one place: the `version` field of `blender_manifest.toml`. It is shown at the top of the panel and is part of the zip name (`construction_builder-X.Y.Z.zip`). Every code change bumps the version and adds an entry to [CHANGELOG.md](CHANGELOG.md). To update an installed extension, remove the old one and install the new zip.
 
 ## Where the panel is
 
-3D Viewport → **N** sidebar → **ConstructionBuilder** tab. The **Rebuild** button is at the top, right under the version. Every block (Building, Slabs, Columns...) is a fold: only `Building` and `Export` start open, open the others when you need them.
+3D Viewport → **N** sidebar → **ConstructionBuilder** tab. The **Rebuild** button is at the top, right under the version, and the `Handles in the Viewport` checkbox is under it. Every block (Building, Slabs, Columns...) is a fold: only `Building` and `Export` start open, open the others when you need them.
 
 ## Language
 
@@ -44,7 +44,39 @@ The panel is in English. Switch Blender to Russian (**Edit → Preferences → I
 3. Changed a parameter? Press **Rebuild** again: the old result is replaced by the new one.
 4. **Export FBX** saves everything to one file (and the ID mask PNG next to it), **Open Folder** opens the folder with it. **Save Config** / **Load Config** keep the building's parameters in a `.json` file, so the building can be restored or given to someone.
 
-Parameters do not apply by themselves: until you press Rebuild, the scene keeps the previous version.
+Parameters typed in the panel do not apply by themselves: until you press Rebuild, the scene keeps the previous version. The arrows in the viewport rebuild by themselves (see below).
+
+## Handles in the viewport
+
+![Arrows on the building: modules, floors, column and rebar height, notches](docs/handles.jpg)
+
+Select any object of the building and the controls appear on it. Whole numbers are **+ / − buttons** (with the current number between them), sizes are **arrows** you drag; the name and the value are shown next to the arrow under the mouse.
+
+| Control | Changes |
+|---|---|
+| Teal + / −, at the right side | `Modules (X)`: the length of the building |
+| Magenta + / −, at the back | `Modules (Y)`: the width of the building |
+| Yellow + / −, above the front | `Floors` |
+| Violet + / −, on the tall first storey | `Podium Height` (with `Podium` on) |
+| Blue + / −, at the unfinished side | `Missing Floors` (0 = the part is finished) and its `Width` |
+| Coral + / −, over the roof | number of elevator shafts |
+| Green + / −, over the roof | number of fire stairs |
+| Green + / −, at the stair | `Built Up To Floor`: how many floors the stair is built (0 = holes only) |
+| Yellow, up, at the left corner | `Floor Height` |
+| Pale yellow, up, at the front left column | `Column Top Extension` |
+| Orange, up, at the front right column | `Rebar Height` |
+| Pale teal and pink, in a notch | L, U and T shapes: `Cut Width` and `Cut Depth` |
+| Pale blue arrow, at the front of the first slab | `Railing Height` |
+| Coral ring, above a shaft | drag the elevator shaft to another module |
+| Green ring, above a stair | drag the fire stair to another module |
+
+Every pair of buttons has a caption saying what it changes. The first + of the missing floors turns the unfinished part on, − down to 0 turns it off.
+
+Three looks, three actions: **+ / −** adds, an **arrow** stretches a size, a **ring** moves a shaft or a stair. A moved shaft or stair is written to its `Custom Modules` field; clear the field to place it automatically again.
+
+* While you click or drag, only the geometry is rebuilt, so it is fast. A moment after the last click, or when you release the mouse, the building is rebuilt in full (UVs, ID mask) and **one** undo step is added (a few quick clicks make one step).
+* The controls respect the shape: on a Bend building they follow the arc.
+* The `Handles in the Viewport` checkbox under **Rebuild** turns them off.
 
 ## Parameters
 
@@ -100,6 +132,7 @@ Paired fields (for example Width/Depth) share one row in the panel.
 | Fire Stairs | Fire stairs: a hole in every slab with a stair inside | on |
 | Style | Look of the flights: Concrete Flight (one concrete flight: steps on an inclined slab, like a precast flight) or Blocks (one box per step, stepping up) | Concrete Flight |
 | Position | Where the stairs stand: Center (one in the middle), Edge (one at the -X end), Both Ends (one at each end along X) | Center |
+| Custom Modules | Stair modules by hand, X,Y from 1: `2,2; 8,2`. Dragging a stair in the viewport fills it in; empty = by Position | empty |
 | Built Up To Floor | The stair is built from the ground up to this floor. Above it only the hole in the floor remains. 0 = holes only | 3 |
 | Formwork Props | Formwork props under the top slabs | on |
 | Top Slabs (Formwork) | How many of the top slabs are propped | 2 |
@@ -277,7 +310,7 @@ A building with a podium (stylobate): the first storey is taller than the others
 * The `Podium` checkbox and `Podium Height`: the first storey is 2 (or 3, 4...) times taller than normal. Everything above moves up by the difference.
 * The podium **has** the elevator shaft and the stair but **no partitions**.
 * Walls and railings start **from floor 2**. Debris stays on every floor, the podium floor included. If floor 1 is in `Wall Floors`, there are still no walls on it. Railings stand first on the roof of the podium.
-* On the tall floor the stair is built as several normal levels one above the other, so the step height stays normal. The elevator still has a door on every floor, on the tall floor one door.
+* On the tall floor the stair is built as several normal levels one above the other, so the step height stays normal. Between those levels there is no floor, so the stair has its own landing there: a piece of floor over the whole neighbouring module, from column to column. The elevator still has a door on every floor, on the tall floor one door.
 * Formwork props under the podium slab come out tall (up to a storey 2 times taller).
 * Without a podium the building stays exactly the same as before (checked with a bit-for-bit comparison on 5 configurations).
 
@@ -399,6 +432,7 @@ Ideas for more construction-site feeling: a net on the facade, a construction ho
 * `blender_manifest.toml`: the extension description.
 * `builder.py`: geometry (shape, slabs, columns, rebar, walls, shafts, stairs, formwork, railings, lamps, holes, debris), UV packing, the ID mask, rebuild.
 * `operators.py`: properties, operators (Rebuild, Export FBX, Open Folder, Save Config, Load Config) and the panel.
+* `gizmos.py`: the handles in the viewport.
 * `translations.py`: the Russian translation of the interface.
 
 ## Limitations

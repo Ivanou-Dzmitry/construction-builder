@@ -278,6 +278,8 @@ def stair_cells(props):
     """
     if not props.stairs:
         return set()
+    if props.stairs_cells.strip():  # modules set by hand (or by dragging in the viewport) / модули заданы вручную (или перетаскиванием во вьюпорте)
+        return parse_shaft_cells(props.stairs_cells, props)[0] - shaft_cells(props)
     nx, ny = props.modules_x, props.modules_y
     row = ny // 2
     targets = {
@@ -650,6 +652,56 @@ def build_floors(props, offset):
     return bm
 
 
+def column_layout(props):
+    """{grid node: (top of the concrete, has rebar, rebar shift, roof, trimmed)}, in the order the
+    columns are built.
+
+    The top is above the roof of the part the node stands in, by `column_extension` plus a
+    seeded random amount. A shaft corner node is left out (REMOVE) or ends at the roof
+    without rebar (TRIM). The rebar shift is the per-column change of its height
+    (`rebar_column_variation`). build_columns and the viewport handles both use this, so a
+    handle sits exactly on the column it changes.
+
+    Русский: {узел сетки: (верх бетона, есть арматура, сдвиг арматуры, крыша, обрезана)} в порядке
+    построения колонн. Верх выше крыши своей части на `column_extension` плюс случайная добавка с зерном.
+    Угловой узел шахты пропускается (REMOVE) или кончается на крыше без арматуры (TRIM). Сдвиг
+    арматуры это изменение её высоты на колонну (`rebar_column_variation`). Этим пользуются и
+    build_columns, и контролы во вьюпорте, поэтому стрелка стоит ровно на своей колонне.
+    """
+    built = cell_floors(props)
+    nodes = {}  # grid node -> storeys of the tallest module around it / узел сетки -> этажи самого высокого модуля рядом
+    for i, j in footprint_cells(props):
+        for node in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)):
+            nodes[node] = max(nodes.get(node, 0), built[(i, j)])
+    shaft_nodes = set()
+    for i, j in shaft_cells(props):
+        shaft_nodes.update(((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)))
+    rng = random.Random(props.random_seed)
+    variation = props.rebar_column_variation
+    layout = {}
+    for i, j in sorted(nodes):
+        roof = slab_top(props, nodes[(i, j)])  # the roof of the part this column stands in / крыша той части, где стоит колонна
+        top = (  # drawn for every column, so the others never change with the shaft mode / считается для каждой колонны, поэтому остальные не меняются от режима колонн шахты
+            roof
+            + props.column_extension
+            + rng.uniform(0.0, props.column_height_variation)
+        )
+        rebar = props.rebar
+        trimmed = False
+        if (i, j) in shaft_nodes:
+            if props.shaft_columns == "REMOVE":
+                continue
+            if props.shaft_columns == "TRIM":
+                top = roof  # ends at the roof slab / кончается на плите крыши
+                rebar = False
+                trimmed = True
+        shift = 0.0
+        if rebar and variation > 0.0:
+            shift = random.Random(f"{props.random_seed}|rebar-column|{i}|{j}").uniform(-variation, variation)
+        layout[(i, j)] = (top, rebar, shift, roof, trimmed)
+    return layout
+
+
 def build_columns(props, offset):
     """One column per grid node (a box, or with `column_shape` CYLINDER a round prism with
     `column_segments` sides), from `column_foot` below the ground to the top, through the slabs.
@@ -677,37 +729,14 @@ def build_columns(props, offset):
     шахты) или FULL. Колонна выше `uv_column_cut` получает пояс рёбер через каждые `uv_column_cut` метров (для разреза UV, см. unwrap); низкие колонны не меняются.
     """
     size = props.module_size
-    cells = footprint_cells(props)
     ox, oy = offset
-    built = cell_floors(props)
-    nodes = {}  # grid node -> storeys of the tallest module around it / узел сетки -> этажи самого высокого модуля рядом
-    for i, j in cells:
-        for node in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)):
-            nodes[node] = max(nodes.get(node, 0), built[(i, j)])
-    shaft_nodes = set()
-    for i, j in shaft_cells(props):
-        shaft_nodes.update(((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)))
     half_x = props.column_width / 2
     half_y = props.column_depth / 2
-    rng = random.Random(props.random_seed)
     bend = bend_for(props, offset)
     bm = bmesh.new()
-    for i, j in sorted(nodes):
+    for (i, j), (top, rebar, shift, _roof, _trimmed) in column_layout(props).items():
         cx = i * size + ox
         cy = j * size + oy
-        roof = slab_top(props, nodes[(i, j)])  # the roof of the part this column stands in / крыша той части, где стоит колонна
-        top = (  # drawn for every column, so the others never change with the shaft mode / считается для каждой колонны, поэтому остальные не меняются от режима колонн шахты
-            roof
-            + props.column_extension
-            + rng.uniform(0.0, props.column_height_variation)
-        )
-        rebar = props.rebar
-        if (i, j) in shaft_nodes:
-            if props.shaft_columns == "REMOVE":
-                continue
-            if props.shaft_columns == "TRIM":
-                top = roof  # ends at the roof slab / кончается на плите крыши
-                rebar = False
         # no bottom face: the column foot goes `column_foot` below the ground, through the ground slab
         # нижней грани нет: пята колонны уходит на `column_foot` под землю, сквозь плиту на земле
         start = len(bm.verts)
@@ -731,8 +760,6 @@ def build_columns(props, offset):
                 geom = list(set(bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-5, plane_co=(0.0, 0.0, level), plane_no=(0.0, 0.0, 1.0))["geom"]))
                 level += props.uv_column_cut
         if rebar:
-            variation = props.rebar_column_variation
-            shift = random.Random(f"{props.random_seed}|rebar-column|{i}|{j}").uniform(-variation, variation) if variation > 0.0 else 0.0
             _add_rebar(bm, props, cx, cy, top, random.Random(f"{props.random_seed}|rebar|{i}|{j}"), shift)
         if bend is not None:  # every column keeps its size: it is moved as a whole to its place on the arc / колонна сохраняет размер: переносится целиком на своё место на дуге
             bm.verts.ensure_lookup_table()
@@ -1494,6 +1521,16 @@ def build_stairs(props, offset):
         y_end = origin + sign * size  # the far side of the module / дальняя сторона модуля
         for z_start in _stair_levels(props, cell_levels):
             z_mid = z_start + half
+            # Inside the tall podium storey there is no floor between the stacked levels, so the stair brings
+            # its own landing there: a piece of floor over the whole neighbouring module, from column to
+            # column, so it does not hang in the air. From one flight you step onto the next one.
+            # Внутри высокого этажа стилобата между ярусами нет пола, поэтому лестница несёт там свою
+            # площадку: кусок перекрытия на весь соседний модуль, от колонны до колонны, чтобы она не
+            # висела в воздухе. С одного марша переходят на следующий.
+            if props.podium and 1e-6 < z_start < slab_top(props, 1) - 1e-6:
+                neighbour = (i, j - sign) in footprint and (i, j - sign) not in shaft_cells(props) | stair_cells(props)
+                edge = origin - sign * (size if neighbour else STAIR_LANDING)  # no free module there: a short landing / свободного модуля нет: короткая площадка
+                _add_box(bm, (xa, min(edge, origin), z_start - props.slab_thickness), (xb, max(edge, origin), z_start))
             if flight_style:
                 _stair_flight_solid(bm, xa, xa + flight_w, origin, sign, z_start, steps, tread, riser)
                 _stair_flight_solid(bm, xb - flight_w, xb, y_land, -sign, z_mid, steps, tread, riser)
@@ -2511,20 +2548,28 @@ def assign_ids(props, objs, id_rects, materials=True):
     материала (бетон, полы, потолки), выбираемых по грани.
     """
     if materials:
-        for obj in objs:
-            mesh = obj.data
-            mesh.materials.clear()
-            if obj.name != FLOORS_NAME:
-                mesh.materials.append(_group_material(group_of(obj.name)))
-                continue
-            # the slabs: three materials, picked per face / плиты: три материала, по грани
-            for group in (0, GROUP_FLOORS, GROUP_CEILINGS):
-                mesh.materials.append(_group_material(group))
-            normals = [0.0] * (3 * len(mesh.polygons))
-            mesh.polygons.foreach_get("normal", normals)
-            slots = {0: 0, GROUP_FLOORS: 1, GROUP_CEILINGS: 2}
-            mesh.polygons.foreach_set("material_index", [slots[slab_face_group(normals[3 * p + 2])] for p in range(len(mesh.polygons))])
+        assign_materials(objs)
     _make_id_image(props.id_mask_size, id_rects)
+
+
+def assign_materials(objs):
+    """Give every object the flat material of its group (three for the slabs, per face).
+
+    Русский: Ставит каждому объекту плоский материал его группы (плитам три, по грани).
+    """
+    for obj in objs:
+        mesh = obj.data
+        mesh.materials.clear()
+        if obj.name != FLOORS_NAME:
+            mesh.materials.append(_group_material(group_of(obj.name)))
+            continue
+        # the slabs: three materials, picked per face / плиты: три материала, по грани
+        for group in (0, GROUP_FLOORS, GROUP_CEILINGS):
+            mesh.materials.append(_group_material(group))
+        normals = [0.0] * (3 * len(mesh.polygons))
+        mesh.polygons.foreach_get("normal", normals)
+        slots = {0: 0, GROUP_FLOORS: 1, GROUP_CEILINGS: 2}
+        mesh.polygons.foreach_set("material_index", [slots[slab_face_group(normals[3 * p + 2])] for p in range(len(mesh.polygons))])
 
 
 def building_material(use_mask):
@@ -2622,8 +2667,26 @@ def join_objects(coll, objs, name):
     return obj
 
 
-def rebuild(context, props):
+def building_offset(props):
+    """(x, y) added to every coordinate: the footprint is centred on the origin with `center_xy`.
+
+    Русский: (x, y), прибавляемые ко всем координатам: с `center_xy` здание стоит по центру начала
+    координат.
+    """
+    if not props.center_xy:
+        return (0.0, 0.0)
+    return (-props.modules_x * props.module_size / 2, -props.modules_y * props.module_size / 2)
+
+
+def rebuild(context, props, preview=False):
     """(Re)create the building. Returns the object list (one object with `single_mesh`).
+
+    With `preview` only the geometry and the group colours are made: no UV packing, no ID
+    mask, no single mesh. It is many times faster and is what a viewport handle uses while
+    it is dragged; a full rebuild follows when the mouse is released.
+    С `preview` строится только геометрия и цвета групп: без упаковки UV, без ID-маски и без
+    одного меша. Это во много раз быстрее, так перестраивает контрол во вьюпорте, пока его
+    тащат; после отпускания мыши идёт полная пересборка.
 
     Русский: (Пере)создаёт здание. Возвращает список объектов (один объект с
     `single_mesh`).
@@ -2631,13 +2694,7 @@ def rebuild(context, props):
     if context.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
 
-    if props.center_xy:
-        offset = (
-            -props.modules_x * props.module_size / 2,
-            -props.modules_y * props.module_size / 2,
-        )
-    else:
-        offset = (0.0, 0.0)
+    offset = building_offset(props)
 
     bend = bend_for(props, offset)  # the columns are bent inside build_columns, one by one / колонны изгибаются внутри build_columns, по одной
 
@@ -2669,6 +2726,15 @@ def rebuild(context, props):
             if bm is not None:
                 bm.free()
             _remove_object(coll, name)
+
+    if preview:
+        _remove_object(coll, BUILDING_NAME)  # the single mesh comes back with the full rebuild / один меш вернётся при полной пересборке
+        if props.id_mask and props.uv_groups:
+            assign_materials(objs)
+        for obj in objs:
+            obj.select_set(True)
+        context.view_layer.objects.active = objs[0]
+        return objs
 
     id_rects = unwrap(
         context, objs, props.uv_margin,

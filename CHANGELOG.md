@@ -4,6 +4,24 @@ The version is set in `blender_manifest.toml` (the `version` field) and shown at
 
 Версия задаётся в `blender_manifest.toml` (поле `version`) и показывается вверху панели. Любое изменение кода поднимает версию, запись добавляется сюда. Каждая запись написана на английском и на русском.
 
+## 0.31.0
+
+**English**
+
+* **Controls in the viewport.** Select any object of the building: **+ / − buttons** for the modules along X and Y, for the floors, the podium height and how many floors the fire stair is built (the current number stands between them), and **arrows** to drag for the floor height, how far the columns stick out, the height of the rebar, and for the L, U and T shapes the width and depth of the notch. While something changes only the geometry is rebuilt (fast); after the last click or on release the building is rebuilt in full (UVs, ID mask) with one undo step. The controls follow a bent building. **Elevator shafts and fire stairs can be moved:** drag the ring above one to another module (the new `Custom Modules` field of the stairs keeps the place). `Handles in the Viewport` under **Rebuild** turns them off. Tested with simulated mouse clicks and drags: every button and arrow, undo, a centred, a bent and a single mesh building.
+* Also in the viewport: the missing floors and the width of the unfinished part, the number of elevator shafts and fire stairs, the railing height. Every pair of buttons has a caption.
+* **Fixed: the stair inside a podium had no landing** between its stacked levels, there was nothing to step on from one flight to the next. A landing now stands where the floor would be, over the whole neighbouring module (3 x 3 m by default), from column to column.
+* Ready for Blender Extensions: the manifest declares the `files` permission (FBX, ID mask and settings files) and the website; **Open Folder** uses Blender's own operator.
+* Without a podium the geometry and UVs did not change (identical to 0.30.0 in 7 configurations, 70 of 70 objects). With a podium only the stair geometry changes, and with it the shared UV layout.
+
+**Русский**
+
+* **Контролы во вьюпорте.** Выделите любой объект здания: **кнопки + / −** для модулей по X и Y, для этажей, высоты стилобата и того, до какого этажа построена пожарная лестница (между ними текущее число) и **стрелки**, которые тянут, для высоты этажа, выпуска колонн, высоты арматуры, а у форм Г, П и Т для ширины и глубины выреза. Пока что-то меняется, перестраивается только геометрия (быстро); после последнего щелчка или отпускания мыши здание пересобирается полностью (UV, ID-маска) с одним шагом undo. Контролы идут по дуге изогнутого здания. **Лифтовые шахты и пожарные лестницы можно переносить:** перетащите кружок над ними в другой модуль (место хранит новое поле `Custom Modules` у лестниц). Галка `Handles in the Viewport` под **Rebuild** их выключает. Проверено симулированными щелчками и перетаскиванием мышью: каждая кнопка и стрелка, undo, центрированное, изогнутое здание и режим одного меша.
+* Ещё во вьюпорте: сколько этажей не хватает и ширина недостроенной части, число лифтовых шахт и пожарных лестниц, высота ограждений. Под каждой парой кнопок есть подпись.
+* **Исправлено: у лестницы внутри стилобата не было площадки** между ярусами, с марша на марш ступить было некуда. Теперь площадка стоит там, где был бы пол, на весь соседний модуль (по умолчанию 3 x 3 м), от колонны до колонны.
+* Готовность к Blender Extensions: в манифесте объявлено разрешение `files` (FBX, ID-маска и файлы настроек) и сайт; **Open Folder** использует штатный оператор Blender.
+* Без стилобата геометрия и UV не изменились (идентичны 0.30.0 в 7 конфигурациях, 70 из 70 объектов). Со стилобатом меняется только геометрия лестницы, а с ней общая раскладка UV.
+
 ## 0.30.0
 
 **English**
