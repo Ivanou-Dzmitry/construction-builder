@@ -1,6 +1,6 @@
 # ConstructionBuilder
 
-[English](README.md) | **Русский**
+[English](https://github.com/Ivanou-Dzmitry/construction-builder/blob/main/README.md) | **Русский**
 
 ![ConstructionBuilder: сгенерированное строящееся здание](docs/preview.webp)
 

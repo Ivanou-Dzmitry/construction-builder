@@ -2,7 +2,7 @@
 
 **ConstructionBuilder** is a Blender 5.2+ extension that builds a building under construction: set the size and shape, press one button, get a game-ready model. Cities look more alive with construction sites in them.
 
-[**Download the latest version**](https://github.com/Ivanou-Dzmitry/construction-builder/releases/latest) · [Full documentation](README.md) · [Source code](https://github.com/Ivanou-Dzmitry/construction-builder)
+[**Download the latest version**](https://github.com/Ivanou-Dzmitry/construction-builder/releases/latest) · [Full documentation](https://github.com/Ivanou-Dzmitry/construction-builder/blob/main/README.md) · [Source code](https://github.com/Ivanou-Dzmitry/construction-builder)
 
 ![A generated building under construction](docs/preview.webp)
 
